@@ -129,7 +129,14 @@ def main():
     transform, model_type = load_transform()
 
     if model is None or not feature_names:
-        st.error("模型未就绪，请先在工作流目录运行：`python run_all.py`")
+        st.error("模型未就绪，无法加载预测功能。")
+        missing = []
+        if model is None:
+            missing.append(str(MODEL_PATH))
+        if not feature_names:
+            missing.append(str(FEATURE_NAMES_PATH))
+        st.code("\n".join(missing), language="text")
+        st.info("云端部署需确保 `data/` 目录包含模型文件和 feature_names.txt，然后 Reboot app。")
         return
 
     if "cup_ingredients" not in st.session_state:
@@ -145,11 +152,30 @@ def main():
     col_cup, col_result = st.columns([1.55, 1], gap="large")
 
     with col_cup:
-        cup_event = render_drag_cup(
-            categories=categories,
-            default_ingredients=st.session_state.cup_ingredients,
-            key="drag_cup_widget",
-        )
+        use_fallback = st.session_state.get("use_fallback_ui", False)
+        cup_event = None
+
+        if not use_fallback:
+            try:
+                cup_event = render_drag_cup(
+                    categories=categories,
+                    default_ingredients=st.session_state.cup_ingredients,
+                    key="drag_cup_widget",
+                )
+            except Exception as e:
+                st.warning(f"拖拽组件加载失败，已切换为备选界面。（{e}）")
+                use_fallback = True
+                st.session_state.use_fallback_ui = True
+
+        if use_fallback:
+            st.markdown("**选择配料（备选模式）**")
+            selected_fb = []
+            for cat, items in categories.items():
+                picked = st.multiselect(cat, items, key=f"fb_{cat}")
+                selected_fb.extend(picked)
+            st.session_state.cup_ingredients = list(dict.fromkeys(selected_fb))
+            if st.button("✨ 确认制作", type="primary", key="confirm_fb"):
+                st.session_state.pending_confirm = True
 
         if cup_event:
             action = cup_event.get("action")
@@ -161,6 +187,11 @@ def main():
             elif action in ("update", "clear"):
                 st.session_state.last_result = None
                 st.session_state.pending_confirm = False
+
+        if not use_fallback:
+            if st.button("拖拽无反应？切换备选界面", key="switch_fb"):
+                st.session_state.use_fallback_ui = True
+                st.rerun()
 
         price = st.slider(
             "定价（元）",
