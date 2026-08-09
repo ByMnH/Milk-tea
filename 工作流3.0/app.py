@@ -1,6 +1,7 @@
 """Streamlit 前端：拖拽配料制作奶茶 + 销量预测 + 相似饮品推荐"""
 
 import json
+import os
 from pathlib import Path
 
 import joblib
@@ -68,6 +69,54 @@ def predict_sales(model, feature_names, price, ingredients, transform):
     if transform == "log1p":
         return int(round(np.expm1(pred_log)))
     return int(round(pred_log))
+
+
+def is_cloud_deploy() -> bool:
+    """Streamlit Community Cloud 环境检测"""
+    return os.environ.get("STREAMLIT_RUNTIME_ENVIRONMENT", "").lower() == "cloud"
+
+
+def render_ingredient_picker(categories: dict) -> list:
+    """可靠的配料选择界面（云端/本地均可用）"""
+    selected = []
+    st.markdown("**🧪 选择配料**")
+    for cat, items in categories.items():
+        picked = st.multiselect(
+            cat,
+            items,
+            default=[x for x in st.session_state.cup_ingredients if x in items],
+            key=f"pick_{cat}",
+        )
+        selected.extend(picked)
+    return list(dict.fromkeys(selected))
+
+
+def render_cup_visual(ingredients: list):
+    """简易杯子可视化"""
+    if ingredients:
+        balls = " ".join(f"`{i}`" for i in ingredients)
+        st.markdown(
+            f"""
+            <div style="text-align:center;padding:20px;background:linear-gradient(180deg,#fff5f8,#ffd6e7);
+            border-radius:20px;border:2px dashed #ff6b9d;margin:12px 0;">
+                <div style="font-size:48px;">🧋</div>
+                <div style="margin-top:8px;font-size:14px;color:#666;">杯中配料</div>
+                <div style="margin-top:8px;">{balls}</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        st.markdown(
+            """
+            <div style="text-align:center;padding:28px;background:#fafafa;border-radius:20px;
+            border:2px dashed #ddd;margin:12px 0;color:#999;">
+                <div style="font-size:48px;">🥤</div>
+                <div>在上方选择配料放入杯中</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
 
 def render_similar_drinks(similar: pd.DataFrame):
@@ -143,55 +192,37 @@ def main():
         st.session_state.cup_ingredients = []
     if "last_result" not in st.session_state:
         st.session_state.last_result = None
+    if "use_fallback_ui" not in st.session_state:
+        st.session_state.use_fallback_ui = True  # 默认用稳定的多选界面
 
     categories = get_available_categories(feature_names)
 
     st.title("🧋 奶茶制作台")
-    st.caption("从左侧拖拽小料到中间杯子里，设定价格后点击「确认制作」，查看预测月销量与门店相似饮品")
+    st.caption("选择配料制作奶茶，设定价格后点击「确认制作」，查看预测月销量与门店相似饮品")
 
     col_cup, col_result = st.columns([1.55, 1], gap="large")
 
     with col_cup:
-        use_fallback = st.session_state.get("use_fallback_ui", False)
-        cup_event = None
+        st.session_state.cup_ingredients = render_ingredient_picker(categories)
+        render_cup_visual(st.session_state.cup_ingredients)
+        if st.button("✨ 确认制作", type="primary", key="confirm_main"):
+            st.session_state.pending_confirm = True
 
-        if not use_fallback:
+        with st.expander("🧪 拖拽模式（实验性）"):
             try:
                 cup_event = render_drag_cup(
                     categories=categories,
                     default_ingredients=st.session_state.cup_ingredients,
                     key="drag_cup_widget",
                 )
+                if cup_event:
+                    ings = cup_event.get("ingredients") or []
+                    if ings:
+                        st.session_state.cup_ingredients = ings
+                    if cup_event.get("action") == "confirm":
+                        st.session_state.pending_confirm = True
             except Exception as e:
-                st.warning(f"拖拽组件加载失败，已切换为备选界面。（{e}）")
-                use_fallback = True
-                st.session_state.use_fallback_ui = True
-
-        if use_fallback:
-            st.markdown("**选择配料（备选模式）**")
-            selected_fb = []
-            for cat, items in categories.items():
-                picked = st.multiselect(cat, items, key=f"fb_{cat}")
-                selected_fb.extend(picked)
-            st.session_state.cup_ingredients = list(dict.fromkeys(selected_fb))
-            if st.button("✨ 确认制作", type="primary", key="confirm_fb"):
-                st.session_state.pending_confirm = True
-
-        if cup_event:
-            action = cup_event.get("action")
-            ings = cup_event.get("ingredients") or []
-            st.session_state.cup_ingredients = ings
-
-            if action == "confirm":
-                st.session_state.pending_confirm = True
-            elif action in ("update", "clear"):
-                st.session_state.last_result = None
-                st.session_state.pending_confirm = False
-
-        if not use_fallback:
-            if st.button("拖拽无反应？切换备选界面", key="switch_fb"):
-                st.session_state.use_fallback_ui = True
-                st.rerun()
+                st.caption(f"拖拽组件暂不可用：{e}")
 
         price = st.slider(
             "定价（元）",
@@ -204,7 +235,7 @@ def main():
         if st.session_state.cup_ingredients:
             st.info("杯中配料：" + "、".join(st.session_state.cup_ingredients))
         else:
-            st.warning("请先拖入配料")
+            st.warning("请先选择配料")
 
     with col_result:
         st.subheader("📊 制作结果")
