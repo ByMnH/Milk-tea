@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://unpkg.com/streamlit-component-lib@2.0.0/dist/streamlit-component-lib.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: transparent;
+      overflow: hidden;
+    }
+    .wrap {
+      display: flex;
+      gap: 20px;
+      min-height: 620px;
+      padding: 8px;
+    }
+    .palette {
+      width: 300px;
+      flex-shrink: 0;
+      background: linear-gradient(180deg, #fff9fb 0%, #fff 100%);
+      border: 2px solid #ffd6e7;
+      border-radius: 20px;
+      padding: 14px;
+      overflow-y: auto;
+      max-height: 620px;
+    }
+    .palette h3 {
+      font-size: 14px;
+      color: #666;
+      margin: 12px 0 8px;
+      padding-left: 4px;
+    }
+    .palette h3:first-child { margin-top: 0; }
+    .balls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .ball {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 52px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #333;
+      cursor: grab;
+      user-select: none;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.12);
+      transition: transform 0.15s, box-shadow 0.15s;
+      border: 2px solid rgba(255,255,255,0.8);
+    }
+    .ball:hover { transform: translateY(-2px) scale(1.04); }
+    .ball:active { cursor: grabbing; }
+    .ball.in-cup { cursor: pointer; font-size: 12px; min-width: 44px; height: 32px; }
+    .ball.in-cup:hover { opacity: 0.85; transform: scale(0.96); }
+
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 30%, #fff5f8 0%, #ffe8f0 55%, #ffd6e7 100%);
+      border-radius: 24px;
+      border: 2px dashed #ffb8d0;
+      position: relative;
+      min-height: 620px;
+    }
+    .stage-title {
+      position: absolute;
+      top: 18px;
+      font-size: 18px;
+      font-weight: 700;
+      color: #d63384;
+      letter-spacing: 2px;
+    }
+    .cup-area {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 20px;
+    }
+    .cup-wrapper {
+      position: relative;
+      width: 200px;
+      height: 260px;
+    }
+    .cup-lid {
+      width: 170px;
+      height: 18px;
+      background: linear-gradient(180deg, #eee, #ccc);
+      border-radius: 8px 8px 2px 2px;
+      margin: 0 auto 4px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .cup-body {
+      width: 170px;
+      height: 210px;
+      margin: 0 auto;
+      background: linear-gradient(90deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0.1) 20%, rgba(255,255,255,0) 50%, rgba(255,255,255,0.15) 80%, rgba(255,255,255,0.4) 100%);
+      border: 4px solid #e8e8e8;
+      border-top: none;
+      border-radius: 0 0 36px 36px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset -8px 0 16px rgba(0,0,0,0.06), 0 8px 24px rgba(0,0,0,0.08);
+    }
+    .cup-body.drag-over {
+      border-color: #ff6b9d;
+      box-shadow: 0 0 0 4px rgba(255,107,157,0.25), inset -8px 0 16px rgba(0,0,0,0.06);
+    }
+    .cup-liquid {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 72%;
+      background: linear-gradient(180deg, #f5cBA7 0%, #e8a87c 40%, #c9846a 100%);
+      opacity: 0.85;
+      transition: height 0.3s;
+    }
+    .cup-contents {
+      position: absolute;
+      inset: 12px 10px 20px 10px;
+      display: flex;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 6px;
+      z-index: 2;
+      overflow-y: auto;
+    }
+    .cup-empty-hint {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255,255,255,0.9);
+      font-size: 13px;
+      text-align: center;
+      padding: 20px;
+      pointer-events: none;
+      z-index: 1;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    }
+    .actions {
+      margin-top: 24px;
+      display: flex;
+      gap: 12px;
+    }
+    .btn {
+      border: none;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #ff6b9d, #ff8fab);
+      color: white;
+      box-shadow: 0 4px 14px rgba(255,107,157,0.45);
+    }
+    .btn-secondary {
+      background: white;
+      color: #666;
+      border: 2px solid #ddd;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary:hover { box-shadow: 0 6px 18px rgba(255,107,157,0.55); }
+    .hint {
+      margin-top: 12px;
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+    }
+    .cat-茶底 .ball { background: #d4a574; color: #fff; }
+    .cat-奶基底 .ball { background: #fff3d6; color: #6b4f2a; }
+    .cat-小料 .ball { background: #ff9ebb; color: #fff; }
+    .cat-水果 .ball { background: #ffb347; color: #fff; }
+    .cat-风味 .ball { background: #c39bd3; color: #fff; }
+    .cat-其他 .ball { background: #95a5a6; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="palette" id="palette"></div>
+    <div class="stage">
+      <div class="stage-title">🧋 拖拽配料，制作你的专属奶茶</div>
+      <div class="cup-area">
+        <div class="cup-wrapper">
+          <div class="cup-lid"></div>
+          <div class="cup-body" id="cup">
+            <div class="cup-liquid" id="liquid"></div>
+            <div class="cup-empty-hint" id="emptyHint">把左侧小料<br/>拖进杯子里</div>
+            <div class="cup-contents" id="cupContents"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-primary" id="confirmBtn">✨ 确认制作</button>
+          <button class="btn btn-secondary" id="clearBtn">清空杯子</button>
+        </div>
+        <div class="hint">点击杯内小料可移除 · 拖入同种配料不会重复</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const cup = document.getElementById("cup");
+    const cupContents = document.getElementById("cupContents");
+    const emptyHint = document.getElementById("emptyHint");
+    const liquid = document.getElementById("liquid");
+    const palette = document.getElementById("palette");
+
+    let categories = {};
+    let selected = [];
+    let dragIng = null;
+
+    function sendUpdate(action) {
+      Streamlit.setComponentValue({ action, ingredients: [...selected] });
+    }
+
+    function renderPalette() {
+      palette.innerHTML = "";
+      Object.entries(categories).forEach(([cat, items]) => {
+        if (!items || !items.length) return;
+        const h = document.createElement("h3");
+        h.textContent = cat;
+        palette.appendChild(h);
+        const row = document.createElement("div");
+        row.className = "balls cat-" + cat;
+        items.forEach(name => {
+          const el = document.createElement("div");
+          el.className = "ball";
+          el.textContent = name;
+          el.draggable = true;
+          el.dataset.ing = name;
+          el.dataset.cat = cat;
+          el.addEventListener("dragstart", e => {
+            dragIng = name;
+            e.dataTransfer.setData("text/plain", name);
+            e.dataTransfer.effectAllowed = "copy";
+          });
+          row.appendChild(el);
+        });
+        palette.appendChild(row);
+      });
+    }
+
+    function updateLiquid() {
+      const pct = Math.min(85, 45 + selected.length * 8);
+      liquid.style.height = pct + "%";
+      emptyHint.style.display = selected.length ? "none" : "flex";
+    }
+
+    function renderCup() {
+      cupContents.innerHTML = "";
+      selected.forEach(name => {
+        const cat = findCategory(name);
+        const el = document.createElement("div");
+        el.className = "ball in-cup cat-" + cat;
+        el.textContent = name;
+        el.title = "点击移除";
+        el.addEventListener("click", () => {
+          selected = selected.filter(x => x !== name);
+          renderCup();
+          updateLiquid();
+          sendUpdate("update");
+        });
+        cupContents.appendChild(el);
+      });
+      updateLiquid();
+    }
+
+    function findCategory(name) {
+      for (const [cat, items] of Object.entries(categories)) {
+        if (items.includes(name)) return cat;
+      }
+      return "其他";
+    }
+
+    function addIngredient(name) {
+      if (!name || selected.includes(name)) return;
+      selected.push(name);
+      renderCup();
+      sendUpdate("update");
+    }
+
+    cup.addEventListener("dragover", e => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      cup.classList.add("drag-over");
+    });
+    cup.addEventListener("dragleave", () => cup.classList.remove("drag-over"));
+    cup.addEventListener("drop", e => {
+      e.preventDefault();
+      cup.classList.remove("drag-over");
+      const name = e.dataTransfer.getData("text/plain") || dragIng;
+      addIngredient(name);
+      dragIng = null;
+    });
+
+    document.getElementById("confirmBtn").addEventListener("click", () => {
+      sendUpdate("confirm");
+    });
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      selected = [];
+      renderCup();
+      sendUpdate("clear");
+    });
+
+    function onRender(event) {
+      const args = event.detail.args;
+      categories = args.categories || {};
+      if (Array.isArray(args.default_ingredients)) {
+        selected = [...args.default_ingredients];
+      }
+      renderPalette();
+      renderCup();
+    }
+
+    Streamlit.events.addEventListener(Streamlit.RENDER_EVENT, onRender);
+    Streamlit.setComponentReady();
+    Streamlit.setFrameHeight(640);
+  </script>
+</body>
+</html>

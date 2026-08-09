@@ -1,0 +1,23 @@
+{
+  "target_transform": "log1p",
+  "model_type": "LightGBM",
+  "model_mode": "both",
+  "comparison": {
+    "LightGBM": {
+      "cv_avg_r2": -0.1045,
+      "cv_avg_mape": 127.45,
+      "test_r2": -0.1034,
+      "test_mae": 154.9,
+      "test_mape": 205.89
+    },
+    "RandomForest": {
+      "cv_avg_r2": -0.0804,
+      "cv_avg_mape": 119.51,
+      "test_r2": -0.1056,
+      "test_mae": 151.4,
+      "test_mape": 184.97
+    }
+  },
+  "feature_count": 51,
+  "sample_count": 196
+}
